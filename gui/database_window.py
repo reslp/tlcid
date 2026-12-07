@@ -230,10 +230,10 @@ class DatabaseTableWindow(QWidget):
     def _lichens_query(self, filter_text="", sort_column=None, sort_order=None):
         """Return a GROUP_CONCAT aggregation query for the Lichens table.
 
-        - ``Substance`` and (if present) ``SubstancesReference`` are
-          aggregated with GROUP_CONCAT so multiple rows per species are
-          collapsed into one.  DISTINCT is used for SubstancesReference to
-          avoid repeating the same source tag.
+        - Distinct lichen–substance pairs are aggregated separately so each
+          substance is displayed once, even when multiple sources report it.
+          References are aggregated from the original rows to retain all
+          sources; DISTINCT avoids repeating the same source tag.
         - ``Genus``, ``Family``, and ``FamilyReference`` (when present) are
           constant per species and are retrieved with MIN().
         - When *filter_text* is given an outer WHERE clause searches the
@@ -246,9 +246,14 @@ class DatabaseTableWindow(QWidget):
         """
         available = self._lichens_available_columns()
 
+        substance_summary = (
+            "SELECT Lichen, GROUP_CONCAT(Substance, '; ') AS Substance "
+            "FROM (SELECT DISTINCT Lichen, Substance FROM Lichens ORDER BY Lichen, Substance) "
+            "GROUP BY Lichen"
+        )
         select_parts = [
-            "Lichen",
-            "GROUP_CONCAT(Substance, '; ') AS Substance",
+            "Lichens.Lichen",
+            "substance_summary.Substance",
         ]
         # Stable per-species columns – use MIN() to satisfy GROUP BY
         for col in ("Genus", "Family", "FamilyReference"):
@@ -260,7 +265,11 @@ class DatabaseTableWindow(QWidget):
                 "GROUP_CONCAT(DISTINCT SubstancesReference) AS SubstancesReference"
             )
 
-        grouped = f"SELECT {', '.join(select_parts)} FROM Lichens GROUP BY Lichen"
+        grouped = (
+            f"SELECT {', '.join(select_parts)} FROM Lichens "
+            f"LEFT JOIN ({substance_summary}) AS substance_summary "
+            "ON substance_summary.Lichen IS Lichens.Lichen GROUP BY Lichens.Lichen"
+        )
         q = f"SELECT * FROM ({grouped}) AS lichen_summary"
 
         if filter_text:
