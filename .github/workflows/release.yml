@@ -62,7 +62,7 @@ jobs:
             artifact_suffix: windows
           - os: macos-15-intel #will not be supported anymore after apr 2027 by gh actions.
             artifact_suffix: macos-intel
-          - os: macos-14
+          - os: macos-15
             artifact_suffix: macos-arm
 
     steps:
